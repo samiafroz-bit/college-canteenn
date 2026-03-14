@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>College Canteen Food Order</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+
+/* ---------- GLOBAL ---------- */
+body{
+font-family: Arial, sans-serif;
+margin:0;
+background:linear-gradient(135deg,#ff7e5f,#feb47b);
+color:#333;
+transition:0.4s;
+}
+
+.dark{
+background:#111;
+color:#eee;
+}
+
+header{
+display:flex;
+justify-content:space-between;
+align-items:center;
+padding:15px 30px;
+background:rgba(255,255,255,0.2);
+backdrop-filter:blur(10px);
+}
+
+h1{
+margin:0;
+}
+
+button{
+cursor:pointer;
+border:none;
+padding:10px 15px;
+border-radius:8px;
+background:#ff5733;
+color:white;
+font-weight:bold;
+transition:0.3s;
+}
+
+button:hover{
+transform:scale(1.05);
+}
+
+/* ---------- CUSTOMER FORM ---------- */
+
+.form{
+padding:20px;
+display:grid;
+grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+gap:10px;
+}
+
+.form input{
+padding:10px;
+border-radius:8px;
+border:1px solid #ccc;
+}
+
+/* ---------- SEARCH + FILTER ---------- */
+
+.controls{
+display:flex;
+gap:10px;
+padding:0 20px;
+}
+
+.controls input{
+flex:1;
+padding:10px;
+border-radius:8px;
+border:none;
+}
+
+.controls select{
+padding:10px;
+border-radius:8px;
+}
+
+/* ---------- FOOD MENU ---------- */
+
+.menu{
+padding:20px;
+display:grid;
+grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+gap:20px;
+}
+
+.card{
+background:rgba(255,255,255,0.7);
+backdrop-filter:blur(10px);
+padding:20px;
+border-radius:15px;
+text-align:center;
+transition:0.3s;
+box-shadow:0 10px 20px rgba(0,0,0,0.2);
+}
+
+.card:hover{
+transform:rotateY(10deg) rotateX(10deg) scale(1.05);
+}
+
+.card span{
+font-size:40px;
+}
+
+.price{
+font-weight:bold;
+color:#ff5733;
+}
+
+/* ---------- CART ---------- */
+
+.cartBtn{
+position:fixed;
+top:20px;
+right:20px;
+background:#222;
+color:white;
+padding:10px 15px;
+border-radius:50px;
+}
+
+.cartDrawer{
+position:fixed;
+right:-350px;
+top:0;
+width:350px;
+height:100%;
+background:white;
+box-shadow:-5px 0 20px rgba(0,0,0,0.3);
+padding:20px;
+transition:0.4s;
+overflow:auto;
+}
+
+.cartDrawer.open{
+right:0;
+}
+
+.cartItem{
+display:flex;
+justify-content:space-between;
+margin-bottom:10px;
+}
+
+.qty{
+display:flex;
+gap:5px;
+}
+
+.total{
+font-weight:bold;
+margin-top:10px;
+}
+
+/* ---------- SUCCESS ---------- */
+
+.success{
+display:none;
+text-align:center;
+padding:40px;
+animation:pop 0.6s;
+}
+
+@keyframes pop{
+0%{transform:scale(0.5);opacity:0}
+100%{transform:scale(1);opacity:1}
+}
+
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>🍔 College Canteen</h1>
+<div>
+<button onclick="toggleDark()">🌙</button>
+<button onclick="toggleCart()">🛒 <span id="count">0</span></button>
+</div>
+</header>
+
+<!-- CUSTOMER DETAILS -->
+<div class="form">
+<input id="name" placeholder="Customer Name">
+<input id="roll" placeholder="Roll Number">
+<input id="dept" placeholder="Department">
+<input id="table" placeholder="Table / Pickup">
+</div>
+
+<!-- SEARCH / FILTER -->
+<div class="controls">
+<input id="search" placeholder="Search food..." onkeyup="renderMenu()">
+<select id="filter" onchange="renderMenu()">
+<option value="all">All</option>
+<option value="snacks">Snacks</option>
+<option value="meals">Meals</option>
+<option value="drinks">Drinks</option>
+</select>
+</div>
+
+<!-- MENU -->
+<div class="menu" id="menu"></div>
+
+<!-- CART -->
+<div class="cartDrawer" id="cart">
+<h2>🛒 Cart</h2>
+<div id="cartItems"></div>
+<div class="total">Total: ₹<span id="total">0</span></div>
+<button onclick="placeOrder()">Place Order</button>
+</div>
+
+<!-- SUCCESS -->
+<div class="success" id="success"></div>
+
+<script>
+
+/* ---------- MENU DATA ---------- */
+
+const foods=[
+{code:"F101",name:"Veg Burger",price:80,emoji:"🍔",cat:"snacks"},
+{code:"F102",name:"Pizza Slice",price:120,emoji:"🍕",cat:"snacks"},
+{code:"F103",name:"Veg Sandwich",price:60,emoji:"🥪",cat:"snacks"},
+{code:"F104",name:"French Fries",price:70,emoji:"🍟",cat:"snacks"},
+
+{code:"F201",name:"Veg Fried Rice",price:100,emoji:"🍚",cat:"meals"},
+{code:"F202",name:"Noodles",price:90,emoji:"🍜",cat:"meals"},
+{code:"F203",name:"Paneer Roll",price:110,emoji:"🌯",cat:"meals"},
+
+{code:"F301",name:"Coke",price:40,emoji:"🥤",cat:"drinks"},
+{code:"F302",name:"Coffee",price:30,emoji:"☕",cat:"drinks"},
+{code:"F303",name:"Tea",price:20,emoji:"🍵",cat:"drinks"},
+{code:"F304",name:"Milkshake",price:70,emoji:"🥛",cat:"drinks"}
+]
+
+let cart=JSON.parse(localStorage.getItem("cart"))||[]
+
+/* ---------- MENU RENDER ---------- */
+
+function renderMenu(){
+
+let search=document.getElementById("search").value.toLowerCase()
+let filter=document.getElementById("filter").value
+
+let html=""
+
+foods.forEach(f=>{
+
+if((filter=="all"||f.cat==filter) &&
+f.name.toLowerCase().includes(search)){
+
+html+=`
+<div class="card">
+<span>${f.emoji}</span>
+<h3>${f.name}</h3>
+<p>${f.code}</p>
+<p class="price">₹${f.price}</p>
+<button onclick="addCart('${f.code}')">Add</button>
+</div>
+`
+
+}
+
+})
+
+document.getElementById("menu").innerHTML=html
+
+}
+
+renderMenu()
+
+/* ---------- CART ---------- */
+
+function addCart(code){
+
+let item=foods.find(f=>f.code==code)
+
+let exist=cart.find(c=>c.code==code)
+
+if(exist) exist.qty++
+else cart.push({...item,qty:1})
+
+saveCart()
+}
+
+function saveCart(){
+localStorage.setItem("cart",JSON.stringify(cart))
+renderCart()
+}
+
+function renderCart(){
+
+let html=""
+let total=0
+
+cart.forEach(i=>{
+
+total+=i.price*i.qty
+
+html+=`
+<div class="cartItem">
+<div>
+${i.name}<br>${i.code}
+</div>
+
+<div class="qty">
+<button onclick="changeQty('${i.code}',-1)">-</button>
+${i.qty}
+<button onclick="changeQty('${i.code}',1)">+</button>
+</div>
+</div>
+`
+
+})
+
+document.getElementById("cartItems").innerHTML=html
+document.getElementById("total").innerText=total
+document.getElementById("count").innerText=cart.length
+
+}
+
+renderCart()
+
+function changeQty(code,val){
+
+let item=cart.find(i=>i.code==code)
+
+item.qty+=val
+
+if(item.qty<=0) cart=cart.filter(i=>i.code!=code)
+
+saveCart()
+
+}
+
+/* ---------- CART TOGGLE ---------- */
+
+function toggleCart(){
+document.getElementById("cart").classList.toggle("open")
+}
+
+/* ---------- DARK MODE ---------- */
+
+function toggleDark(){
+document.body.classList.toggle("dark")
+}
+
+/* ---------- ORDER ---------- */
+
+function placeOrder(){
+
+let name=document.getElementById("name").value
+let roll=document.getElementById("roll").value
+
+if(!name||!roll||cart.length==0){
+alert("Enter details and add items")
+return
+}
+
+let id="ORD"+Math.floor(Math.random()*10000)
+
+let items=cart.map(i=>`${i.name} (${i.code}) x${i.qty}`).join("<br>")
+
+let total=document.getElementById("total").innerText
+
+document.body.innerHTML=`
+<div class="success" style="display:block">
+<h1>🎉 Order Successful</h1>
+<p><b>Name:</b> ${name}</p>
+<p><b>Roll:</b> ${roll}</p>
+<p>${items}</p>
+<h2>Total ₹${total}</h2>
+<p>Order ID: ${id}</p>
+</div>
+`
+
+localStorage.removeItem("cart")
+
+}
+
+</script>
+
+</body>
+</html>
